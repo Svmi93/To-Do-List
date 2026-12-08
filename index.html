@@ -1,37 +1,609 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-view="list">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Application avancée et minimaliste de gestion de tâches : vues Liste & Kanban, Drag & Drop, sous-tâches, Pomodoro, Undo/Redo et Import/Export.">
+    <meta name="color-scheme" content="light dark">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2318181b'/%3E%3Cpath d='M9.5 16.5l4.2 4.2 8.8-9.2' fill='none' stroke='%23ffffff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <script>
+        try {
+            const saved = localStorage.getItem("color-scheme");
+            if (saved === "light" || saved === "dark") {
+                document.querySelector('meta[name="color-scheme"]').content = saved;
+            }
+            const savedView = localStorage.getItem("taskflow-view");
+            if (savedView === "list" || savedView === "kanban") {
+                document.documentElement.dataset.view = savedView;
+            }
+        } catch {
+            // Ignore storage access errors in restricted contexts.
+        }
+    </script>
+    <title>TaskFlow — Gestionnaire de tâches</title>
     <link rel="stylesheet" href="style.css">
-       
 </head>
 
 <body>
-    <header>
-        <nav class="navbar">
-            <div class="brand">My Website</div>
-            <button class="burger-menu" id="burgerMenu">☰
-                <span></span>
-                <span></span>
-                <span></span>
-            </button>
-            <ul class="nav-links" id="navLinks">
-                <li><a href="#">Home</a></li>
-                <li><a href="#">About</a></li>
-                <li><a href="#">Services</a></li>
-                <li><a href="#">Contact</a></li>
-            </ul>
-        </nav>
-    </header>
+    <a href="#mainContent" class="skip-link visually-hidden">Aller au contenu principal</a>
 
-    <h1>To-Do List</h1>
-    <input type="text" id="taskInput" placeholder="Add a new task">
-    <button id="addTaskBtn">Add Task</button>
-    <ul id="taskList"></ul>
+    <div class="app-shell">
+        <header class="app-header">
+            <div class="header-brand">
+                <div class="brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="20 6 9 17 4 12"></polyline>
+                    </svg>
+                </div>
+                <div class="header-title">
+                    <h1>TaskFlow</h1>
+                    <p id="currentDate" class="current-date"></p>
+                </div>
+            </div>
 
-    <script src="script.js"></script>
+            <div class="header-actions" role="toolbar" aria-label="Actions globales">
+                <div class="history-group">
+                    <button type="button" id="undoBtn" class="icon-button" aria-label="Annuler la dernière action (Ctrl+Z)" disabled>
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M9 14 4 9l5-5"></path>
+                            <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"></path>
+                        </svg>
+                    </button>
+                    <button type="button" id="redoBtn" class="icon-button" aria-label="Rétablir l'action annulée (Ctrl+Y)" disabled>
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="m15 14 5-5-5-5"></path>
+                            <path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"></path>
+                        </svg>
+                    </button>
+                </div>
+
+                <button type="button" id="pomodoroOpenBtn" class="icon-button pomodoro-trigger" aria-label="Ouvrir le minuteur Pomodoro (P)">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="13" r="8"></circle>
+                        <path d="M12 9v4l2.5 1.5"></path>
+                        <path d="M9 2h6"></path>
+                        <path d="M12 2v3"></path>
+                    </svg>
+                    <span id="pomodoroBadge" class="pomodoro-badge" hidden>25:00</span>
+                </button>
+
+                <button type="button" id="dataOpenBtn" class="icon-button" aria-label="Importer ou exporter les données">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                        <polyline points="7 10 12 15 17 10"></polyline>
+                        <line x1="12" y1="15" x2="12" y2="3"></line>
+                    </svg>
+                </button>
+
+                <button type="button" id="shortcutsOpenBtn" class="icon-button" aria-label="Raccourcis clavier (?)">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+                        <path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M8 13h.01M12 13h.01M16 13h.01M7 16h10"></path>
+                    </svg>
+                </button>
+
+                <button type="button" id="themeToggle" class="icon-button theme-toggle">
+                    <span class="theme-option theme-to-dark">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                        </svg>
+                        <span class="visually-hidden">Passer au thème sombre</span>
+                    </span>
+                    <span class="theme-option theme-to-light">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="4"></circle>
+                            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+                        </svg>
+                        <span class="visually-hidden">Passer au thème clair</span>
+                    </span>
+                </button>
+            </div>
+        </header>
+
+        <main id="mainContent" class="app-main" tabindex="-1">
+            <!-- Stats Dashboard -->
+            <section class="stats-section" aria-label="Vue d'ensemble">
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <span class="stat-label">Total</span>
+                        <strong id="statTotal" class="stat-value">0</strong>
+                    </div>
+                    <div class="stat-card">
+                        <span class="stat-label">En cours</span>
+                        <strong id="statInProgress" class="stat-value">0</strong>
+                    </div>
+                    <div class="stat-card">
+                        <span class="stat-label">Terminées</span>
+                        <strong id="statDone" class="stat-value">0</strong>
+                    </div>
+                    <div class="stat-card" id="statOverdueCard">
+                        <span class="stat-label">En retard</span>
+                        <strong id="statOverdue" class="stat-value">0</strong>
+                    </div>
+                </div>
+
+                <div class="progress-wrap" id="progressSection" hidden>
+                    <div class="progress-meta">
+                        <span id="progressText" class="progress-text">0 sur 0 terminée</span>
+                        <span id="progressPercent" class="progress-percent">0 %</span>
+                    </div>
+                    <progress id="progressBar" class="progress-bar" value="0" max="100"></progress>
+                </div>
+            </section>
+
+            <!-- Smart Task Composer -->
+            <section class="composer-section" aria-label="Créer une tâche">
+                <form id="taskForm" class="task-composer" novalidate>
+                    <div class="composer-row">
+                        <label for="taskInput" class="visually-hidden">Titre de la nouvelle tâche</label>
+                        <input
+                            type="text"
+                            id="taskInput"
+                            name="task"
+                            class="task-input"
+                            placeholder="Nouvelle tâche… (raccourci N)"
+                            autocomplete="off"
+                            enterkeyhint="done"
+                            maxlength="200"
+                            required
+                            aria-describedby="formError"
+                        >
+                        <button type="submit" class="btn-primary">
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M12 5v14M5 12h14"></path>
+                            </svg>
+                            <span>Ajouter</span>
+                        </button>
+                    </div>
+
+                    <div class="composer-options">
+                        <div class="option-field">
+                            <label for="taskPriority" class="option-label">Priorité</label>
+                            <select id="taskPriority" name="priority" class="chip-select">
+                                <option value="low">Basse</option>
+                                <option value="medium" selected>Moyenne</option>
+                                <option value="high">Haute</option>
+                            </select>
+                        </div>
+
+                        <div class="option-field">
+                            <label for="taskCategory" class="option-label">Catégorie</label>
+                            <select id="taskCategory" name="category" class="chip-select">
+                                <option value="perso">Perso</option>
+                                <option value="travail">Travail</option>
+                                <option value="cours">Cours</option>
+                                <option value="projet" selected>Projet</option>
+                                <option value="autre">Autre</option>
+                            </select>
+                        </div>
+
+                        <div class="option-field">
+                            <label for="taskStatus" class="option-label">Statut</label>
+                            <select id="taskStatus" name="status" class="chip-select">
+                                <option value="todo" selected>À faire</option>
+                                <option value="in_progress">En cours</option>
+                            </select>
+                        </div>
+
+                        <div class="option-field">
+                            <label for="taskDueDate" class="option-label">Échéance</label>
+                            <input type="date" id="taskDueDate" name="dueDate" class="chip-input">
+                        </div>
+                    </div>
+                </form>
+                <p id="formError" class="form-error" role="alert" hidden></p>
+            </section>
+
+            <!-- Search, Filters, Sort & View Controls -->
+            <section class="controls-section" aria-label="Recherche, filtres et affichage">
+                <div class="controls-top">
+                    <search class="search-box">
+                        <svg aria-hidden="true" class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="11" cy="11" r="7"></circle>
+                            <path d="m20 20-3.5-3.5"></path>
+                        </svg>
+                        <label for="searchInput" class="visually-hidden">Rechercher une tâche</label>
+                        <input
+                            type="search"
+                            id="searchInput"
+                            class="search-input"
+                            placeholder="Rechercher… (/)"
+                            autocomplete="off"
+                            spellcheck="false"
+                        >
+                    </search>
+
+                    <div class="controls-right">
+                        <div class="inline-select">
+                            <label for="sortSelect" class="visually-hidden">Trier par</label>
+                            <select id="sortSelect" class="control-select">
+                                <option value="manual">Ordre manuel</option>
+                                <option value="priority">Priorité</option>
+                                <option value="dueDate">Échéance</option>
+                                <option value="newest">Plus récentes</option>
+                                <option value="alpha">A → Z</option>
+                            </select>
+                        </div>
+
+                        <div class="segmented" role="group" aria-label="Mode d'affichage">
+                            <button type="button" class="segmented-btn" data-view-btn="list" aria-pressed="true">
+                                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <line x1="8" y1="6" x2="21" y2="6"></line>
+                                    <line x1="8" y1="12" x2="21" y2="12"></line>
+                                    <line x1="8" y1="18" x2="21" y2="18"></line>
+                                    <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                                    <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                                    <line x1="3" y1="18" x2="3.01" y2="18"></line>
+                                </svg>
+                                <span>Liste</span>
+                            </button>
+                            <button type="button" class="segmented-btn" data-view-btn="kanban" aria-pressed="false">
+                                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <rect x="3" y="4" width="5" height="16" rx="1"></rect>
+                                    <rect x="10" y="4" width="5" height="11" rx="1"></rect>
+                                    <rect x="17" y="4" width="4" height="14" rx="1"></rect>
+                                </svg>
+                                <span>Kanban</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="controls-bottom">
+                    <div class="filters" id="statusFilters" role="group" aria-label="Filtrer par statut">
+                        <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">
+                            Toutes <span class="filter-count" data-count="all">0</span>
+                        </button>
+                        <button type="button" class="filter-btn" data-filter="todo" aria-pressed="false">
+                            À faire <span class="filter-count" data-count="todo">0</span>
+                        </button>
+                        <button type="button" class="filter-btn" data-filter="in_progress" aria-pressed="false">
+                            En cours <span class="filter-count" data-count="in_progress">0</span>
+                        </button>
+                        <button type="button" class="filter-btn" data-filter="done" aria-pressed="false">
+                            Terminées <span class="filter-count" data-count="done">0</span>
+                        </button>
+                        <button type="button" class="filter-btn" data-filter="overdue" aria-pressed="false">
+                            En retard <span class="filter-count" data-count="overdue">0</span>
+                        </button>
+                    </div>
+
+                    <div class="sub-filters">
+                        <label for="filterPriority" class="visually-hidden">Filtrer par priorité</label>
+                        <select id="filterPriority" class="chip-select">
+                            <option value="all">Toutes priorités</option>
+                            <option value="high">Priorité haute</option>
+                            <option value="medium">Priorité moyenne</option>
+                            <option value="low">Priorité basse</option>
+                        </select>
+
+                        <label for="filterCategory" class="visually-hidden">Filtrer par catégorie</label>
+                        <select id="filterCategory" class="chip-select">
+                            <option value="all">Toutes catégories</option>
+                            <option value="projet">Projet</option>
+                            <option value="travail">Travail</option>
+                            <option value="cours">Cours</option>
+                            <option value="perso">Perso</option>
+                            <option value="autre">Autre</option>
+                        </select>
+
+                        <button type="button" id="resetFiltersBtn" class="btn-ghost" hidden>
+                            Réinitialiser
+                        </button>
+                        <button type="button" id="clearCompletedBtn" class="btn-ghost btn-ghost-danger" hidden>
+                            Effacer terminées
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- LIST VIEW -->
+            <section id="listView" class="list-view" aria-label="Liste des tâches">
+                <div class="task-card">
+                    <ul id="taskList" class="task-list" role="list"></ul>
+
+                    <div id="emptyState" class="empty-state">
+                        <svg aria-hidden="true" class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3" y="5" width="18" height="14" rx="3"></rect>
+                            <path d="m9 12 2 2 4-4"></path>
+                        </svg>
+                        <p id="emptyTitle" class="empty-title">Aucune tâche pour le moment</p>
+                        <p id="emptySubtitle" class="empty-subtitle">Ajoutez votre première tâche ou chargez des exemples pour explorer toutes les fonctionnalités.</p>
+                        <button type="button" id="loadSampleBtn" class="btn-secondary empty-cta">
+                            Charger des tâches d'exemple
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- KANBAN VIEW -->
+            <section id="kanbanView" class="kanban-view" aria-label="Tableau Kanban" hidden>
+                <div class="kanban-board">
+                    <div class="kanban-column" data-column="todo">
+                        <div class="kanban-column-header">
+                            <div class="kanban-column-title">
+                                <span class="status-dot status-dot-todo" aria-hidden="true"></span>
+                                <h2>À faire</h2>
+                                <span class="column-count" data-kanban-count="todo">0</span>
+                            </div>
+                            <button type="button" class="column-add-btn" data-quick-status="todo" aria-label="Ajouter une tâche dans À faire">
+                                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M12 5v14M5 12h14"></path>
+                                </svg>
+                            </button>
+                        </div>
+                        <ul class="kanban-list" data-kanban-list="todo" role="list"></ul>
+                    </div>
+
+                    <div class="kanban-column" data-column="in_progress">
+                        <div class="kanban-column-header">
+                            <div class="kanban-column-title">
+                                <span class="status-dot status-dot-progress" aria-hidden="true"></span>
+                                <h2>En cours</h2>
+                                <span class="column-count" data-kanban-count="in_progress">0</span>
+                            </div>
+                            <button type="button" class="column-add-btn" data-quick-status="in_progress" aria-label="Ajouter une tâche dans En cours">
+                                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M12 5v14M5 12h14"></path>
+                                </svg>
+                            </button>
+                        </div>
+                        <ul class="kanban-list" data-kanban-list="in_progress" role="list"></ul>
+                    </div>
+
+                    <div class="kanban-column" data-column="done">
+                        <div class="kanban-column-header">
+                            <div class="kanban-column-title">
+                                <span class="status-dot status-dot-done" aria-hidden="true"></span>
+                                <h2>Terminé</h2>
+                                <span class="column-count" data-kanban-count="done">0</span>
+                            </div>
+                        </div>
+                        <ul class="kanban-list" data-kanban-list="done" role="list"></ul>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <footer class="app-footer">
+            <p>Glissez-déposez pour réorganiser · Appuyez sur <kbd>?</kbd> pour les raccourcis · Sauvegarde locale automatique</p>
+        </footer>
+    </div>
+
+    <!-- ====================================================================
+         MODAL 1: Task Details & Subtasks Editor
+         ==================================================================== -->
+    <dialog id="taskModal" class="modal" closedby="any" aria-labelledby="taskModalTitle">
+        <div class="modal-surface">
+            <div class="modal-header">
+                <h2 id="taskModalTitle">Modifier la tâche</h2>
+                <button type="button" class="icon-button modal-close" data-close-modal aria-label="Fermer la fenêtre">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M18 6 6 18M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+
+            <form id="editTaskForm" class="modal-body" novalidate>
+                <div class="form-field">
+                    <label for="editTitle">Titre</label>
+                    <input type="text" id="editTitle" name="title" maxlength="200" required>
+                    <p id="editTitleError" class="field-error" role="alert" hidden></p>
+                </div>
+
+                <div class="form-field">
+                    <label for="editDescription">Description / notes</label>
+                    <textarea id="editDescription" name="description" rows="3" maxlength="1000" placeholder="Ajouter des détails, liens ou critères de validation…"></textarea>
+                </div>
+
+                <div class="form-grid-2">
+                    <div class="form-field">
+                        <label for="editStatus">Statut</label>
+                        <select id="editStatus" name="status">
+                            <option value="todo">À faire</option>
+                            <option value="in_progress">En cours</option>
+                            <option value="done">Terminé</option>
+                        </select>
+                    </div>
+
+                    <div class="form-field">
+                        <label for="editPriority">Priorité</label>
+                        <select id="editPriority" name="priority">
+                            <option value="low">Basse</option>
+                            <option value="medium">Moyenne</option>
+                            <option value="high">Haute</option>
+                        </select>
+                    </div>
+
+                    <div class="form-field">
+                        <label for="editCategory">Catégorie</label>
+                        <select id="editCategory" name="category">
+                            <option value="perso">Perso</option>
+                            <option value="travail">Travail</option>
+                            <option value="cours">Cours</option>
+                            <option value="projet">Projet</option>
+                            <option value="autre">Autre</option>
+                        </select>
+                    </div>
+
+                    <div class="form-field">
+                        <label for="editDueDate">Date d'échéance</label>
+                        <input type="date" id="editDueDate" name="dueDate">
+                    </div>
+                </div>
+
+                <label class="toggle-row" for="editPinned">
+                    <input type="checkbox" id="editPinned" class="task-checkbox">
+                    <span>Épingler cette tâche en haut de la liste</span>
+                </label>
+
+                <fieldset class="subtasks-fieldset">
+                    <legend>Sous-tâches <span id="modalSubtaskCount" class="legend-count">0/0</span></legend>
+                    <div class="subtask-add-row">
+                        <label for="newSubtaskInput" class="visually-hidden">Ajouter une sous-tâche</label>
+                        <input type="text" id="newSubtaskInput" placeholder="Ajouter une étape…" maxlength="160" autocomplete="off">
+                        <button type="button" id="addSubtaskBtn" class="btn-secondary">Ajouter</button>
+                    </div>
+                    <ul id="modalSubtaskList" class="modal-subtask-list" role="list"></ul>
+                </fieldset>
+
+                <div class="modal-footer">
+                    <button type="button" id="modalDeleteTaskBtn" class="btn-ghost btn-ghost-danger">Supprimer</button>
+                    <div class="modal-footer-right">
+                        <button type="button" class="btn-secondary" data-close-modal>Annuler</button>
+                        <button type="submit" class="btn-primary">Enregistrer</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </dialog>
+
+    <!-- ====================================================================
+         MODAL 2: Pomodoro Focus Timer
+         ==================================================================== -->
+    <dialog id="pomodoroModal" class="modal modal-sm" closedby="any" aria-labelledby="pomodoroTitle">
+        <div class="modal-surface">
+            <div class="modal-header">
+                <h2 id="pomodoroTitle">Minuteur Pomodoro</h2>
+                <button type="button" class="icon-button modal-close" data-close-modal aria-label="Fermer le minuteur">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M18 6 6 18M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="modal-body pomodoro-body">
+                <div class="segmented pomodoro-modes" role="group" aria-label="Mode du minuteur">
+                    <button type="button" class="segmented-btn" data-pomo-mode="focus" aria-pressed="true">Focus · 25m</button>
+                    <button type="button" class="segmented-btn" data-pomo-mode="short" aria-pressed="false">Pause · 5m</button>
+                    <button type="button" class="segmented-btn" data-pomo-mode="long" aria-pressed="false">Longue · 15m</button>
+                </div>
+
+                <div class="pomodoro-ring-wrap">
+                    <svg class="pomodoro-ring" viewBox="0 0 180 180" aria-hidden="true">
+                        <circle class="ring-track" cx="90" cy="90" r="80"></circle>
+                        <circle id="pomodoroRingProgress" class="ring-progress" cx="90" cy="90" r="80"></circle>
+                    </svg>
+                    <div class="pomodoro-readout">
+                        <span id="pomodoroDisplay" class="pomodoro-time">25:00</span>
+                        <span id="pomodoroModeLabel" class="pomodoro-label">Session focus</span>
+                    </div>
+                </div>
+
+                <div class="form-field">
+                    <label for="pomodoroTaskSelect">Tâche associée</label>
+                    <select id="pomodoroTaskSelect">
+                        <option value="">Aucune tâche sélectionnée</option>
+                    </select>
+                </div>
+
+                <div class="pomodoro-controls">
+                    <button type="button" id="pomodoroStartBtn" class="btn-primary">Démarrer</button>
+                    <button type="button" id="pomodoroResetBtn" class="btn-secondary">Réinitialiser</button>
+                    <button type="button" id="pomodoroSoundBtn" class="icon-button" aria-pressed="true" aria-label="Son de fin activé">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                        </svg>
+                    </button>
+                </div>
+
+                <p class="pomodoro-sessions">
+                    Sessions terminées aujourd'hui : <strong id="pomodoroSessionCount">0</strong>
+                </p>
+            </div>
+        </div>
+    </dialog>
+
+    <!-- ====================================================================
+         MODAL 3: Import / Export & Data Management
+         ==================================================================== -->
+    <dialog id="dataModal" class="modal modal-sm" closedby="any" aria-labelledby="dataModalTitle">
+        <div class="modal-surface">
+            <div class="modal-header">
+                <h2 id="dataModalTitle">Données &amp; sauvegarde</h2>
+                <button type="button" class="icon-button modal-close" data-close-modal aria-label="Fermer la gestion des données">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M18 6 6 18M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="modal-body data-body">
+                <div class="data-block">
+                    <h3>Exporter</h3>
+                    <p class="data-desc">Téléchargez vos tâches pour les sauvegarder ou les ouvrir dans un tableur.</p>
+                    <div class="data-actions">
+                        <button type="button" id="exportJsonBtn" class="btn-secondary">Exporter JSON</button>
+                        <button type="button" id="exportCsvBtn" class="btn-secondary">Exporter CSV</button>
+                    </div>
+                </div>
+
+                <div class="data-block">
+                    <h3>Importer un fichier JSON</h3>
+                    <p class="data-desc">Importez une sauvegarde TaskFlow. Toutes les entrées sont validées automatiquement.</p>
+                    <div class="import-mode-row">
+                        <label class="radio-pill">
+                            <input type="radio" name="importMode" value="merge" checked>
+                            <span>Fusionner</span>
+                        </label>
+                        <label class="radio-pill">
+                            <input type="radio" name="importMode" value="replace">
+                            <span>Remplacer tout</span>
+                        </label>
+                    </div>
+                    <input type="file" id="importFileInput" accept="application/json,.json" class="visually-hidden">
+                    <button type="button" id="importJsonBtn" class="btn-secondary">Choisir un fichier .json</button>
+                    <p id="importFeedback" class="field-error" role="alert" hidden></p>
+                </div>
+
+                <div class="data-block data-block-danger">
+                    <h3>Données de démonstration &amp; réinitialisation</h3>
+                    <div class="data-actions">
+                        <button type="button" id="modalLoadSampleBtn" class="btn-secondary">Charger des exemples</button>
+                        <button type="button" id="resetAllBtn" class="btn-ghost btn-ghost-danger">Tout effacer</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </dialog>
+
+    <!-- ====================================================================
+         MODAL 4: Keyboard Shortcuts Cheatsheet
+         ==================================================================== -->
+    <dialog id="shortcutsModal" class="modal modal-sm" closedby="any" aria-labelledby="shortcutsTitle">
+        <div class="modal-surface">
+            <div class="modal-header">
+                <h2 id="shortcutsTitle">Raccourcis clavier</h2>
+                <button type="button" class="icon-button modal-close" data-close-modal aria-label="Fermer les raccourcis">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M18 6 6 18M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="modal-body">
+                <dl class="shortcuts-list">
+                    <div class="shortcut-row"><dt>Nouvelle tâche</dt><dd><kbd>N</kbd></dd></div>
+                    <div class="shortcut-row"><dt>Rechercher</dt><dd><kbd>/</kbd></dd></div>
+                    <div class="shortcut-row"><dt>Basculer Liste / Kanban</dt><dd><kbd>V</kbd></dd></div>
+                    <div class="shortcut-row"><dt>Ouvrir le Pomodoro</dt><dd><kbd>P</kbd></dd></div>
+                    <div class="shortcut-row"><dt>Changer de thème</dt><dd><kbd>T</kbd></dd></div>
+                    <div class="shortcut-row"><dt>Annuler / Rétablir</dt><dd><kbd>Ctrl</kbd> + <kbd>Z</kbd> / <kbd>Y</kbd></dd></div>
+                    <div class="shortcut-row"><dt>Déplacer une tâche (Liste)</dt><dd><kbd>Alt</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd></dd></div>
+                    <div class="shortcut-row"><dt>Afficher cette aide</dt><dd><kbd>?</kbd></dd></div>
+                </dl>
+            </div>
+        </div>
+    </dialog>
+
+    <!-- Accessible Toast Region & Live Announcer -->
+    <div id="toastRegion" class="toast-region" role="region" aria-label="Notifications"></div>
+    <div id="liveAnnouncer" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
+
+    <script src="script.js" defer></script>
 </body>
 
 </html>
